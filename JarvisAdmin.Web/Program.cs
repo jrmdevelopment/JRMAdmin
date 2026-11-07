@@ -69,6 +69,7 @@ builder.Services.AddScoped<MxReconciliationService>();
 builder.Services.AddScoped<JarvisPaymentInsertService>();
 builder.Services.AddScoped<PaymentSearchService>();
 builder.Services.AddScoped<EmvLogAnalysisService>();
+builder.Services.AddScoped<EmvLogAssistantService>();
 builder.Services.AddScoped<DatabaseChecksService>();
 builder.Services.AddScoped<OrganizationService>();
 builder.Services.AddScoped<LoggedInUsersService>();

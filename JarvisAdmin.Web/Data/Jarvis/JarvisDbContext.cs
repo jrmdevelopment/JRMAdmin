@@ -367,6 +367,10 @@ public partial class JarvisDbContext : DbContext
 
     public virtual DbSet<PaymentSponsor> PaymentSponsors { get; set; }
 
+    public virtual DbSet<PaymentGiftCertificate> PaymentGiftCertificates { get; set; }
+
+    public virtual DbSet<GiftCertificate> GiftCertificates { get; set; }
+
     public virtual DbSet<PaymentTeam> PaymentTeams { get; set; }
 
     public virtual DbSet<PaymentTourRefundAllocation> PaymentTourRefundAllocations { get; set; }
@@ -7958,6 +7962,90 @@ public partial class JarvisDbContext : DbContext
             entity.HasOne(d => d.ShiftKeyNavigation).WithMany(p => p.PaymentSponsors)
                 .HasForeignKey(d => d.ShiftKey)
                 .HasConstraintName("FK_PaymentSponsor_Shift");
+        });
+
+        modelBuilder.Entity<PaymentGiftCertificate>(entity =>
+        {
+            // Jarvis2024 gift certificates (2026-11). Audit triggers (Audit_PaymentGiftCertificate) -
+            // EF must know about them or SaveChanges fails on this table.
+            entity.HasKey(e => e.PaymentGiftCertificateKey);
+
+            entity.ToTable("PaymentGiftCertificate", tb =>
+                {
+                    tb.HasTrigger("PaymentGiftCertificate_DeleteTrg");
+                    tb.HasTrigger("PaymentGiftCertificate_InsertTrg");
+                    tb.HasTrigger("PaymentGiftCertificate_UpdateTrg");
+                });
+
+            entity.HasIndex(e => e.GiftCertificateKey, "IX_PaymentGiftCertificate_Certificate");
+
+            entity.HasIndex(e => e.ShiftKey, "IX_PaymentGiftCertificate_Shift");
+
+            entity.Property(e => e.Ccexpiration)
+                .HasMaxLength(25)
+                .HasColumnName("CCExpiration");
+            entity.Property(e => e.CclastFour)
+                .HasMaxLength(25)
+                .HasColumnName("CCLastFour");
+            entity.Property(e => e.CheckNbr)
+                .HasMaxLength(10)
+                .IsUnicode(false);
+            entity.Property(e => e.ConfirmationNbr)
+                .HasMaxLength(10)
+                .IsUnicode(false);
+            entity.Property(e => e.ConvenienceFee).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.LastUpdatedBy)
+                .HasMaxLength(30)
+                .IsUnicode(false);
+            entity.Property(e => e.MerchantBatchId)
+                .HasMaxLength(10)
+                .IsUnicode(false);
+            entity.Property(e => e.PaymentAmount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.PaymentComments)
+                .HasMaxLength(250)
+                .IsUnicode(false);
+            entity.Property(e => e.PaymentDate).HasColumnType("datetime");
+            entity.Property(e => e.PaymentId)
+                .HasMaxLength(30)
+                .IsUnicode(false);
+            entity.Property(e => e.PaymentPostedBy)
+                .HasMaxLength(30)
+                .IsUnicode(false);
+            entity.Property(e => e.PaymentReleaseDate).HasColumnType("datetime");
+            entity.Property(e => e.PaymentToken)
+                .HasMaxLength(100)
+                .IsUnicode(false);
+            entity.Property(e => e.PaymentType)
+                .HasMaxLength(6)
+                .IsUnicode(false);
+            entity.Property(e => e.RegistrationNbr)
+                .HasMaxLength(50)
+                .IsUnicode(false);
+            entity.Property(e => e.RevenueCode)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.ValorTxnId)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+        });
+
+        modelBuilder.Entity<GiftCertificate>(entity =>
+        {
+            // Read-only here (only the organization lookup for PaymentGiftCertificate). Audit
+            // triggers (Audit_GiftCertificate) are declared anyway in case it is ever written.
+            entity.HasKey(e => e.GiftCertificateKey);
+
+            entity.ToTable("GiftCertificate", tb =>
+                {
+                    tb.HasTrigger("GiftCertificate_DeleteTrg");
+                    tb.HasTrigger("GiftCertificate_InsertTrg");
+                    tb.HasTrigger("GiftCertificate_UpdateTrg");
+                });
+
+            entity.Property(e => e.Amount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.CertificateStatus)
+                .HasMaxLength(10)
+                .IsUnicode(false);
         });
 
         modelBuilder.Entity<SponsorPledgeDetail>(entity =>

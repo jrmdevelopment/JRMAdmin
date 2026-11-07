@@ -3,6 +3,8 @@
 @inject MxReconciliationService MxService
 @inject MxPaymentLookupService MxLookupService
 @inject EmvLogAnalysisService EmvLogService
+@inject EmvLogAssistantService EmvAssistant
+@implements IDisposable
 @inject DialogService DialogService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -435,6 +437,62 @@ else if (_selectedTabIndex == 4)
                     </div>
                 }
             }
+
+            @* Ask Claude: questions about the logs, either about the search above or the logs in general. *@
+            <div class="card mt-4">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <strong>Ask Claude about the EMV logs</strong>
+                    @if (_askMessages.Count > 0)
+                    {
+                        <RadzenButton Text="New Conversation" Icon="restart_alt" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                            Disabled="@_askBusy" Click="@NewAskConversation" />
+                    }
+                </div>
+                <div class="card-body">
+                    @foreach (var message in _askMessages)
+                    {
+                        <div class="mb-3">
+                            <div class="fw-semibold mb-1">
+                                <span class="badge bg-secondary me-1">@(message.AboutSearch ? "Current search" : "General")</span>
+                                @message.Question
+                            </div>
+                            @if (message.Error is not null)
+                            {
+                                <div class="text-danger">@message.Error</div>
+                            }
+                            else if (message.Answer is not null)
+                            {
+                                <div class="border-start border-3 ps-3"><RadzenMarkdown Text="@message.Answer" /></div>
+                            }
+                        </div>
+                    }
+                    @if (_askBusy)
+                    {
+                        <div class="text-muted mb-3">
+                            <span class="spinner-border spinner-border-sm me-2"></span>Claude is working... @_askProgress
+                        </div>
+                    }
+                    <div class="mb-2">
+                        <RadzenRadioButtonList TValue="bool" @bind-Value="_askAboutSearch" Disabled="@_askBusy">
+                            <Items>
+                                <RadzenRadioButtonListItem Text="About the current search" Value="true" Disabled="@(_emvResult is null)" />
+                                <RadzenRadioButtonListItem Text="General question about the logs" Value="false" />
+                            </Items>
+                        </RadzenRadioButtonList>
+                    </div>
+                    <RadzenTextArea @bind-Value="_askQuestion" Rows="3" Style="width:100%" Disabled="@_askBusy"
+                        Placeholder="@(_askAboutSearch && _emvResult is not null ? "e.g. Did the terminal finish this sale after Jarvis gave up? Were there other attempts on this terminal right after?" : "e.g. How many terminal timeouts were there yesterday for this organization? Which terminals go offline most?")" />
+                    <div class="d-flex gap-2 mt-2">
+                        <RadzenButton Text="Ask" Icon="send" ButtonStyle="ButtonStyle.Primary" Click="@AskClaudeAsync"
+                            Disabled="@(_askBusy || string.IsNullOrWhiteSpace(_askQuestion))" />
+                        @if (_askBusy)
+                        {
+                            <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => _askCts?.Cancel())" />
+                        }
+                    </div>
+                    <p class="text-muted small mt-2 mb-0">Claude searches paymentservice.log and posregister.log itself to answer. Follow-up questions keep the conversation's context.</p>
+                </div>
+            </div>
         </RadzenTabsItem>
     </Tabs>
 </RadzenTabs>
@@ -564,6 +622,14 @@ else if (_selectedTabIndex == 4)
     private IList<EmvCandidate> _emvSelection = [];
 
     private EmvCandidate? SelectedEmvCandidate => _emvSelection.FirstOrDefault();
+
+    private sealed record AskMessage(string Question, bool AboutSearch, string? Answer, string? Error);
+    private readonly List<AskMessage> _askMessages = [];
+    private string _askQuestion = "";
+    private bool _askAboutSearch;
+    private bool _askBusy;
+    private string? _askProgress;
+    private CancellationTokenSource? _askCts;
 
     // Empty list means "no organization filter" - QualifyingBatches already treats that as
     // every gateway-qualifying organization, which is exactly what "All Organizations" means.
@@ -808,6 +874,8 @@ else if (_selectedTabIndex == 4)
             _emvError = _emvResult.Error;
             if (_emvResult.Candidates.Count > 0)
                 _emvSelection = [_emvResult.Candidates[0]];
+            if (_emvResult.Error is null)
+                _askAboutSearch = true;
         }
         catch (Exception ex)
         {
@@ -939,6 +1007,89 @@ else if (_selectedTabIndex == 4)
                 : null;
         }
     }
+
+    // Ask Claude (EMV Logs tab). "About the current search" sends the filters and the analysis on screen
+    // (findings, candidates, and the selected attempt's conclusion and timeline) along with the question.
+    private async Task AskClaudeAsync()
+    {
+        var question = _askQuestion.Trim();
+        if (question.Length == 0 || _askBusy)
+            return;
+
+        var aboutSearch = _askAboutSearch && _emvResult is not null;
+        _askBusy = true;
+        _askProgress = null;
+        _askCts = new CancellationTokenSource();
+        StateHasChanged();
+
+        try
+        {
+            var reply = await EmvAssistant.AskAsync(question, _emvOrgKey, aboutSearch ? BuildEmvScreenContext() : null,
+                progress => InvokeAsync(() => { _askProgress = progress; StateHasChanged(); }), _askCts.Token);
+            _askMessages.Add(new AskMessage(question, aboutSearch, reply.Answer, reply.Error));
+            if (reply.Error is null)
+                _askQuestion = "";
+        }
+        catch (OperationCanceledException)
+        {
+            _askMessages.Add(new AskMessage(question, aboutSearch, null, "Cancelled."));
+        }
+        finally
+        {
+            _askBusy = false;
+            _askProgress = null;
+            _askCts.Dispose();
+            _askCts = null;
+        }
+    }
+
+    private void NewAskConversation()
+    {
+        EmvAssistant.Reset();
+        _askMessages.Clear();
+    }
+
+    private string BuildEmvScreenContext()
+    {
+        var sb = new System.Text.StringBuilder();
+        var timeZone = EmvLogAnalysisService.TimeZones.FirstOrDefault(z => z.Id == _emvTimeZoneId)?.Label ?? _emvTimeZoneId;
+        sb.AppendLine($"Search entered: organization {OrganizationLabel(_emvOrgKey?.ToString())} (key {_emvOrgKey}), " +
+            $"date/time {(_emvDate?.Date + _emvTime?.TimeOfDay):MM/dd/yyyy h:mm tt} {timeZone}, amount {_emvAmount:C}, reference # (RegistrationNbr) {_emvReferenceNbr.Trim()}.");
+        sb.AppendLine("This is a payment that is in MX Merchant but has no payment row in Jarvis; the analysis looks for the terminal sale behind it.");
+
+        if (_emvResult is null)
+            return sb.ToString();
+
+        sb.AppendLine($"Log coverage: {_emvResult.LogCoverage}");
+        sb.AppendLine("General findings:");
+        foreach (var f in _emvResult.GeneralFindings)
+            sb.AppendLine($"- [{f.Severity}] {f.Text}");
+
+        sb.AppendLine($"Candidate terminal sale attempts ({_emvResult.Candidates.Count}):");
+        foreach (var c in _emvResult.Candidates)
+            sb.AppendLine($"- {c.StartTime:yyyy-MM-dd HH:mm:ss} {c.Amount:C} req_txn_id={c.ReqTxnId} epi={c.Epi} order={c.OrderId} user={c.User} org={c.Org} " +
+                $"result=\"{c.TerminalResult}\" recording=\"{c.JarvisRecording}\" matched by {(c.MatchedByReferenceNbr ? "reference #" : "amount/time")}");
+
+        if (SelectedEmvCandidate is { } sel)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Selected attempt on screen: req_txn_id={sel.ReqTxnId} at {sel.StartTime:yyyy-MM-dd HH:mm:ss}" +
+                (sel.PosTxnKey is { } k ? $", POS txnKey {k}" : "") + (sel.ShiftKey is { } s ? $", shift {s}" : "") + $", GroupId {sel.GroupId}.");
+            sb.AppendLine($"Analysis conclusion: {sel.Conclusion}");
+            sb.AppendLine("Findings:");
+            foreach (var f in sel.Findings)
+                sb.AppendLine($"- [{f.Severity}] {f.Text}");
+
+            const int maxTimelineRows = 200;
+            sb.AppendLine($"Timeline ({sel.Timeline.Count} entries{(sel.Timeline.Count > maxTimelineRows ? $", first {maxTimelineRows} shown - read the log for the rest" : "")}):");
+            foreach (var row in sel.Timeline.Take(maxTimelineRows))
+                sb.AppendLine($"{row.Timestamp:yyyy-MM-dd HH:mm:ss.fff} {row.Log} [{row.Attempt}] {row.Detail}");
+        }
+
+        return sb.ToString();
+    }
+
+    public void Dispose() => _askCts?.Cancel();
 
     private Task OnEmvFilterChanged()
     {

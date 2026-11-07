@@ -361,7 +361,7 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
     // nbr, stamps all of those rows with this batch's id. DailyBarcodeTicket, Payment,
     // PaymentFacility, POSTransactionPayment, PaymentLockerRental, PaymentSeasonPass,
     // PaymentSpecialEvent, PaymentTourRegistration, PaymentMembership, PaymentSponsor,
-    // AccountCreditManualSource and AccountCreditReturnSource are covered so far - extend with
+    // PaymentGiftCertificate, AccountCreditManualSource and AccountCreditReturnSource are covered so far - extend with
     // another StampMatching*Async call below if another table needs it.
     private async Task MatchSplitJarvisRecordsAsync(MxmerchantBatch batch)
     {
@@ -390,6 +390,7 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
         changed |= await StampMatchingPaymentTourRegistrationsAsync(batch, mxByRef, referenceNbrs);
         changed |= await StampMatchingPaymentMembershipsAsync(batch, mxByRef, referenceNbrs);
         changed |= await StampMatchingPaymentSponsorsAsync(batch, mxByRef, referenceNbrs);
+        changed |= await StampMatchingPaymentGiftCertificatesAsync(batch, mxByRef, referenceNbrs);
         changed |= await StampMatchingAccountCreditManualSourcesAsync(batch, mxByRef, referenceNbrs);
         changed |= await StampMatchingAccountCreditReturnSourcesAsync(batch, mxByRef, referenceNbrs);
 
@@ -580,6 +581,25 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
             t => { t.MerchantBatchId = batch.BatchId; t.MerchantBatchIdNum = batch.BatchNumber; t.LastUpdatedBy = "MX Reconcile"; }, mxByRef);
     }
 
+    // PaymentGiftCertificate (Jarvis2024 gift certificates, 2026-11) has no OrganizationKey column -
+    // it's reached through GiftCertificate. A certificate is charged on its own and can't be paid
+    // with account credit or a scholarship, so there is no "Used Credit from:" exclusion here.
+    private async Task<bool> StampMatchingPaymentGiftCertificatesAsync(MxmerchantBatch batch,
+        IReadOnlyDictionary<string, decimal> mxByRef, List<string> referenceNbrs)
+    {
+        var unstampedRows = await (
+            from x in db.PaymentGiftCertificates
+            join g in db.GiftCertificates on x.GiftCertificateKey equals g.GiftCertificateKey
+            where g.OrganizationKey == batch.OrganizationKey && x.RegistrationNbr != null
+                && referenceNbrs.Contains(x.RegistrationNbr) && x.MerchantBatchIdNum == null
+            select x
+        ).ToListAsync();
+
+        // LastUpdatedBy names this job in the Audit_PaymentGiftCertificate row the update writes
+        return StampMatchingGroups(unstampedRows, t => t.RegistrationNbr!, t => t.PaymentAmount,
+            t => { t.MerchantBatchId = batch.BatchId; t.MerchantBatchIdNum = batch.BatchNumber; t.LastUpdatedBy = "MX Reconcile"; }, mxByRef);
+    }
+
     // A RegistrationNbr can span several rows here, so this needs the same group-and-sum matching
     // as Payment/PaymentFacility.
     private async Task<bool> StampMatchingAccountCreditManualSourcesAsync(MxmerchantBatch batch,
@@ -595,10 +615,11 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
     }
 
     // A RegistrationNbr can span several rows here, so this needs the same group-and-sum matching
-    // as Payment/PaymentFacility. ReturnAmount is net of the convenience fee (ConvenienceFee is
-    // tracked separately, same split as Payment.PaymentAmount/ConvenienceFee) while mxByRef is MX's
-    // gross Amount - without adding ConvenienceFee back in, a full credit on a fee-charging org's
-    // registration never sums to the MX total and this never gets a chance to stamp. Rows with no
+    // as Payment/PaymentFacility. ReturnAmount is fee-INCLUSIVE money: the *_granttoaccountcreditledger
+    // procs carve it straight out of the origin row's PaymentAmount (which already includes the fee).
+    // The row's ConvenienceFee is only an audit snapshot of the origin payment's whole fee - never add
+    // it, or the fee gets counted twice. A full credit's ReturnAmount alone equals the MX gross; a
+    // partial credit never matches on its own (the origin row still holds the rest). Rows with no
     // real AccountCreditLedgerHeader (see GetJarvisAmountsByBatchNumberAsync) never moved money and
     // are skipped so they don't get a batch stamp they have no business having.
     private async Task<bool> StampMatchingAccountCreditReturnSourcesAsync(MxmerchantBatch batch,
@@ -610,7 +631,7 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
                 && db.AccountCreditLedgerHeaders.Any(h => h.AccountCreditLedgerHeaderKey == x.AccountCreditLedgerHeaderKey))
             .ToListAsync();
 
-        return StampMatchingGroups(unstampedRows, t => t.RegistrationNbr!, t => t.ReturnAmount + (t.ConvenienceFee ?? 0m),
+        return StampMatchingGroups(unstampedRows, t => t.RegistrationNbr!, t => t.ReturnAmount,
             t => { t.MerchantBatchId = batch.BatchId; t.MerchantBatchIdNum = batch.BatchNumber; }, mxByRef);
     }
 
@@ -640,8 +661,8 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
         return changed;
     }
 
-    // A RegistrationNbr's charge can be split across any of these 16 live payment tables (confirmed
-    // with the business owner). PaymentPo/PaymentPos and CoachApplication are deprecated and excluded.
+    // A RegistrationNbr's charge can be split across any of these live payment tables (16 confirmed
+    // with the business owner). PaymentPo/PaymentPos and CoachApplication are deprecated and excluded. PaymentGiftCertificate added 2026-11.
     // Filtered to rows stamped with this exact batch number rather than by reference nbr - "Jarvis
     // only" rows have no corresponding MX transaction to look their reference nbr up from.
     private async Task<Dictionary<string, decimal>> GetJarvisAmountsByBatchNumberAsync(long? batchNumber)
@@ -697,6 +718,11 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
             .Select(x => new RegistrationNbrAmountRow(x.RegistrationNbr!, x.PaymentAmount, null))
             .ToListAsync());
 
+        rows.AddRange(await db.PaymentGiftCertificates
+            .Where(x => x.RegistrationNbr != null && x.MerchantBatchIdNum == batchNumber)
+            .Select(x => new RegistrationNbrAmountRow(x.RegistrationNbr!, x.PaymentAmount, null))
+            .ToListAsync());
+
         rows.AddRange(await db.PaymentVendors
             .Where(x => x.RegistrationNbr != null && x.MerchantBatchIdNum == batchNumber && x.PaymentType != "CREDIT")
             .Select(x => new RegistrationNbrAmountRow(x.RegistrationNbr!, x.PaymentAmount ?? 0m, null))
@@ -727,22 +753,20 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
             .Select(x => new RegistrationNbrAmountRow(x.RegistrationNbr!, x.PaymentAmount, null))
             .ToListAsync());
 
-        // AccountCreditReturnSource is a refund-to-credit of an earlier card payment (from Payment,
-        // PaymentFacility, or PaymentMembership - SourceTable/SourceTableKey say which). Its own
+        // AccountCreditReturnSource is a refund-to-credit of an earlier card payment (the Jarvis
+        // grant procs write SourceTable = Payment, PaymentFacility, PaymentSeasonPass or PaymentTeam;
+        // PaymentMembership is kept for any older rows - SourceTable/SourceTableKey say which). Its own
         // MerchantBatchIdNum is frequently stamped to the batch of the credit-generation date, not
         // the batch where the original card money settled - so prefer attributing ReturnAmount to
         // the ORIGIN row's batch instead.
         //
-        // ConvenienceFee is always added back, whether or not the origin row survived. ReturnAmount
-        // is principal only - the prorated fee is split out into ConvenienceFee the same way Payment
-        // splits PaymentAmount/ConvenienceFee - and a partial credit reduces the origin row's
-        // PaymentAmount by the fee-INCLUSIVE amount returned, not by ReturnAmount alone. So the
-        // invariant is:
-        //     residual origin PaymentAmount + ReturnAmount + ConvenienceFee == original MX gross
-        // and leaving the fee out here leaves the batch short by exactly the sum of the returns'
-        // fees. A FULL credit deletes the origin row entirely - that's the reason this table exists
-        // at all - and then ReturnAmount + ConvenienceFee reconstructs the whole gross on its own,
-        // so the same expression covers both cases. When the origin row is gone (or SourceTable is
+        // Only ReturnAmount counts - never ConvenienceFee. The *_granttoaccountcreditledger procs
+        // reduce the origin row's PaymentAmount (already fee-inclusive) by exactly ReturnAmount, or
+        // delete it when ReturnAmount covers the whole payment, and copy the origin payment's entire
+        // ConvenienceFee onto this row purely as an audit snapshot. So in both cases:
+        //     residual origin PaymentAmount (0 if deleted) + ReturnAmount == original MX gross
+        // and adding ConvenienceFee would count the fee a second time (e.g. 67.25 + 10.00 + 2.25 =
+        // 79.50 against a 77.25 MX charge). When the origin row is gone (or SourceTable is
         // some other/unrecognized value this join doesn't know about), fall back to the return
         // source's own MerchantBatchIdNum, which StampMatchingAccountCreditReturnSourcesAsync
         // stamps directly onto it for exactly that case.
@@ -759,17 +783,21 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
             from pf in pfj.DefaultIfEmpty()
             join pm in db.PaymentMemberships on x.SourceTableKey equals pm.PaymentMembershipKey into pmj
             from pm in pmj.DefaultIfEmpty()
+            join psp in db.PaymentSeasonPasses on x.SourceTableKey equals psp.PaymentSeasonPassKey into pspj
+            from psp in pspj.DefaultIfEmpty()
+            join pt in db.PaymentTeams on x.SourceTableKey equals pt.PaymentTeamKey into ptj
+            from pt in ptj.DefaultIfEmpty()
             where x.RegistrationNbr != null && x.PaymentType != "CREDIT"
                   && db.AccountCreditLedgerHeaders.Any(h => h.AccountCreditLedgerHeaderKey == x.AccountCreditLedgerHeaderKey)
                   && (
                       (x.SourceTable == "Payment" ? (p != null ? p.MerchantBatchIdNum : x.MerchantBatchIdNum)
                        : x.SourceTable == "PaymentFacility" ? (pf != null ? pf.MerchantBatchIdNum : x.MerchantBatchIdNum)
+                       : x.SourceTable == "PaymentSeasonPass" ? (psp != null ? psp.MerchantBatchIdNum : x.MerchantBatchIdNum)
+                       : x.SourceTable == "PaymentTeam" ? (pt != null ? pt.MerchantBatchIdNum : x.MerchantBatchIdNum)
                        : x.SourceTable == "PaymentMembership" ? (pm != null ? pm.MerchantBatchIdNum : x.MerchantBatchIdNum)
                        : x.MerchantBatchIdNum) == batchNumber
                   )
-            select new RegistrationNbrAmountRow(x.RegistrationNbr!,
-                x.ReturnAmount + (x.ConvenienceFee ?? 0m),
-                null)
+            select new RegistrationNbrAmountRow(x.RegistrationNbr!, x.ReturnAmount, null)
         ).ToListAsync());
 
         // AccountDonation has no PaymentAmount field - DonationAmount is the amount actually charged.
@@ -840,6 +868,11 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
         rows.AddRange(await db.PaymentSponsors
             .Where(x => x.RegistrationNbr == referenceNbr)
             .Select(x => new ReferenceNbrDetailRow("PaymentSponsor", x.PaymentAmount, x.ConfirmationNbr, x.MerchantBatchId, x.MerchantBatchIdNum, x.PaymentDate))
+            .ToListAsync());
+
+        rows.AddRange(await db.PaymentGiftCertificates
+            .Where(x => x.RegistrationNbr == referenceNbr)
+            .Select(x => new ReferenceNbrDetailRow("PaymentGiftCertificate", x.PaymentAmount, x.ConfirmationNbr, x.MerchantBatchId, x.MerchantBatchIdNum, x.PaymentDate))
             .ToListAsync());
 
         rows.AddRange(await db.PaymentVendors
@@ -1129,6 +1162,17 @@ public class MxReconciliationService(IDbContextFactory<JarvisDbContext> dbFactor
                   && (o.OrganizationKey != 158 || x.PaymentDate.Date >= org158ExcludeBefore)
                   && !db.PaymentSponsors.Any(v => v.ConfirmationNbr == "VOID" && v.RegistrationNbr == x.RegistrationNbr)
             select new BlankMerchantIdRow($"PaymentSponsor:{x.PaymentSponsorKey}", "PaymentSponsor", o.OrganizationName, x.RegistrationNbr, x.PaymentAmount, x.PaymentDate, x.PaymentType)
+        ).ToListAsync());
+
+        // Gift certificates are new (2026-11), so the per-organization go-live dates don't apply
+        rows.AddRange(await (
+            from x in db.PaymentGiftCertificates
+            join g in db.GiftCertificates on x.GiftCertificateKey equals g.GiftCertificateKey
+            join o in qualifyingOrgs on g.OrganizationKey equals o.OrganizationKey
+            where x.RegistrationNbr != null && (x.MerchantBatchIdNum == null || x.MerchantBatchId == null) && x.PaymentType != "SCH" && x.PaymentType != "CHK" && x.PaymentType != "CREDIT"
+                  && x.PaymentDate.Date < cutoff
+                  && !db.PaymentGiftCertificates.Any(v => v.ConfirmationNbr == "VOID" && v.RegistrationNbr == x.RegistrationNbr)
+            select new BlankMerchantIdRow($"PaymentGiftCertificate:{x.PaymentGiftCertificateKey}", "PaymentGiftCertificate", o.OrganizationName, x.RegistrationNbr, x.PaymentAmount, x.PaymentDate, x.PaymentType)
         ).ToListAsync());
 
         rows.AddRange(await (
