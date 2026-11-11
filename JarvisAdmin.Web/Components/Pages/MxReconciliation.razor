@@ -480,8 +480,9 @@ else if (_selectedTabIndex == 4)
                             </Items>
                         </RadzenRadioButtonList>
                     </div>
-                    <RadzenTextArea @bind-Value="_askQuestion" Rows="3" Style="width:100%" Disabled="@_askBusy"
-                        Placeholder="@(_askAboutSearch && _emvResult is not null ? "e.g. Did the terminal finish this sale after Jarvis gave up? Were there other attempts on this terminal right after?" : "e.g. How many terminal timeouts were there yesterday for this organization? Which terminals go offline most?")" />
+                    @* Plain textarea bound on input (RadzenTextArea only updates on blur, which left Ask disabled while typing). *@
+                    <textarea class="form-control" rows="3" @bind="_askQuestion" @bind:event="oninput" disabled="@_askBusy"
+                        placeholder="@(_askAboutSearch && _emvResult is not null ? "e.g. Did the terminal finish this sale after Jarvis gave up? Were there other attempts on this terminal right after?" : "e.g. How many terminal timeouts were there yesterday for this organization? Which terminals go offline most?")"></textarea>
                     <div class="d-flex gap-2 mt-2">
                         <RadzenButton Text="Ask" Icon="send" ButtonStyle="ButtonStyle.Primary" Click="@AskClaudeAsync"
                             Disabled="@(_askBusy || string.IsNullOrWhiteSpace(_askQuestion))" />

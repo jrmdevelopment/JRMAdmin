@@ -9539,7 +9539,7 @@ public partial class JarvisDbContext : DbContext
                 .HasComment("Pending, Mailed, Picked Up");
             entity.Property(e => e.Idverified).HasColumnName("IDVerified");
             entity.Property(e => e.InactivateReason)
-                .HasMaxLength(50)
+                .HasMaxLength(150)
                 .IsUnicode(false);
             entity.Property(e => e.LostCardCharge).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.MailingAddress)

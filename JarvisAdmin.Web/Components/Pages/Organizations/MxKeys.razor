@@ -1,0 +1,185 @@
+@page "/organizations/mxkeys"
+@page "/organizations/mxkeys/{OrganizationKey:int}"
+@using JarvisAdmin.Web.Services
+@inject MxKeysService KeysService
+@inject NavigationManager Navigation
+
+<PageTitle>MX Keys - Jarvis Admin</PageTitle>
+
+<div class="jarvis-page-header">
+    <h1>MX Keys</h1>
+    <p>Enter an MX Merchant organization's API credentials. They are encrypted before they are saved, the same way the old Encrypt Merchant screen did. Only organizations whose gateway is MX Merchant are listed.</p>
+</div>
+
+<FormCard Title="Select Organization" Icon="search" Description="Type part of a name to filter the list.">
+    <div class="row g-3">
+        <div class="col-md-8 col-lg-6">
+            <label class="form-label d-block">Organization</label>
+            <RadzenDropDown TValue="int?" Data="@_organizations" TextProperty="DisplayName" ValueProperty="OrganizationKey"
+                Value="@OrganizationKey" ValueChanged="@((int? key) => OnOrganizationSelected(key))"
+                AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                FilterOperator="StringFilterOperator.Contains" Placeholder="Select an organization..."
+                Disabled="@_saving" class="w-100" />
+        </div>
+    </div>
+</FormCard>
+
+@if (_loading)
+{
+    <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.Medium" />
+}
+else if (_status is not null)
+{
+    <FormCard Title="On File Now" Icon="key">
+        <div class="jarvis-record-info">
+            <span class="jarvis-chip">Merchant ID <strong>@(_status.MerchantId ?? "not set")</strong></span>
+            <span class="jarvis-chip">API Key <strong>@(_status.ApiKeyHint ?? "not set")</strong></span>
+            <span class="jarvis-chip">API Secret <strong>@(_status.HasSecret ? "on file" : "not set")</strong></span>
+        </div>
+    </FormCard>
+
+    <FormCard Title="New MX Credentials" Icon="lock" Description="All three are required. Saving replaces what's on file.">
+        <div class="row g-3">
+            <div class="col-md-6 col-lg-4">
+                <label class="form-label d-block">Merchant ID <span class="text-danger">*</span></label>
+                <RadzenTextBox @bind-Value="_merchantId" class="w-100" autocomplete="off" />
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <label class="form-label d-block">API Key <span class="text-danger">*</span></label>
+                <RadzenTextBox @bind-Value="_apiKey" class="w-100" autocomplete="off" />
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <label class="form-label d-block">API Secret <span class="text-danger">*</span></label>
+                <RadzenTextBox @bind-Value="_apiSecret" class="w-100" autocomplete="off" />
+            </div>
+        </div>
+    </FormCard>
+
+    <div class="jarvis-form-actions">
+        <RadzenButton Text="Save Keys" Icon="save" ButtonStyle="ButtonStyle.Primary" Click="@SaveAsync" IsBusy="@_saving" />
+        <RadzenButton Text="Clear" ButtonStyle="ButtonStyle.Light" Click="@ClearInputs" Disabled="@_saving" />
+        @if (_successMessage is not null)
+        {
+            <span class="jarvis-form-message is-success" role="status">@_successMessage</span>
+        }
+        @if (_error is not null)
+        {
+            <span class="jarvis-form-message is-error" role="alert">@_error</span>
+        }
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@code {
+    [Parameter]
+    public int? OrganizationKey { get; set; }
+
+    private List<OrganizationListItem> _organizations = [];
+    private MxKeysStatus? _status;
+    private int? _loadedKey;
+    private bool _loading;
+    private bool _saving;
+    private string? _error;
+    private string? _successMessage;
+
+    private string _merchantId = "";
+    private string _apiKey = "";
+    private string _apiSecret = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _organizations = await KeysService.GetMxOrganizationListAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OrganizationKey != _loadedKey)
+        {
+            _successMessage = null;
+            ClearInputs();
+            await LoadAsync();
+        }
+    }
+
+    private void OnOrganizationSelected(int? key) =>
+        Navigation.NavigateTo(key is null ? "organizations/mxkeys" : $"organizations/mxkeys/{key}");
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        _status = null;
+        _loadedKey = OrganizationKey;
+
+        if (OrganizationKey is not { } key)
+        {
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            _status = await KeysService.GetStatusAsync(key);
+            if (_status is null)
+            {
+                _error = $"No organization was found with key {key}.";
+            }
+            else if (_status.GatewayUsed != MxKeysService.MxGateway)
+            {
+                _error = $"This organization uses {_status.GatewayUsed}, not MX Merchant. Only MX keys can be entered here.";
+                _status = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"The organization could not be loaded: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ClearInputs()
+    {
+        _merchantId = "";
+        _apiKey = "";
+        _apiSecret = "";
+    }
+
+    private async Task SaveAsync()
+    {
+        if (OrganizationKey is not { } key)
+        {
+            return;
+        }
+
+        _error = null;
+        _successMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_merchantId) || string.IsNullOrWhiteSpace(_apiKey) || string.IsNullOrWhiteSpace(_apiSecret))
+        {
+            _error = "Please enter the Merchant ID, API Key and API Secret before saving.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await KeysService.SaveAsync(key, _merchantId, _apiKey, _apiSecret);
+            ClearInputs();
+            _status = await KeysService.GetStatusAsync(key);
+            _successMessage = "MX keys saved.";
+        }
+        catch (Exception ex)
+        {
+            _error = $"The keys could not be saved: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

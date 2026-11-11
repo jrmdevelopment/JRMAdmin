@@ -217,7 +217,10 @@ public class EmvLogAssistantService(IConfiguration configuration, IWebHostEnviro
               ("POS-<txnKey>" for register sales). Valor's "in progress" answer names the refused request (REQ_TXN_ID) and the
               sale still running on the terminal (MER_TXN_ID).
             - The MakeEMVPayment outcome block ("===== START: PAYMENTSERVICE" ... "End of ...") only carries "GroupId=<base>".
-            - "Before RecordEMVPayment" / "After RecordEMVPayment" bracket writing the payment to the database.
+            - "Before RecordEMVPayment" / "After RecordEMVPayment" bracket writing the payment to the database - EXCEPT for
+              register sales (ORDER_ID "POS-..."): there RecordEMVPayment writes nothing, and the POSTransactionPayment row is
+              only written when the register page calls CompletePOSTransactionAfterEmv (posregister.log) after the approval.
+              An approved register sale with no "CompletePOSTransactionAfterEmv SUCCESS" afterwards has no payment in Jarvis.
             - Timeouts: "[ProcessTerminalSale] EXCEPTION" (TaskCanceledException), E_TIMEOUT_UNRESOLVED, then
               "[LookupTerminalSaleAfterTimeout]" (MATCH_FOUND / NO_MATCH / VALOR_ERROR) as the recovery lookup.
             - Declines: CARD_DECLINED lines carry org=<organization key>.

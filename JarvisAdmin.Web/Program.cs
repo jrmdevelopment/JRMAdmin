@@ -72,6 +72,7 @@ builder.Services.AddScoped<EmvLogAnalysisService>();
 builder.Services.AddScoped<EmvLogAssistantService>();
 builder.Services.AddScoped<DatabaseChecksService>();
 builder.Services.AddScoped<OrganizationService>();
+builder.Services.AddScoped<MxKeysService>();
 builder.Services.AddScoped<LoggedInUsersService>();
 builder.Services.AddHttpClient<MxPaymentLookupService>();
 builder.Services.AddHttpClient<EmailStatusService>();

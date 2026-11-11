@@ -761,7 +761,17 @@ public class EmvLogAnalysisService(IConfiguration configuration, IWebHostEnviron
         else
             terminalResult = "Error";
 
-        var recording = afterRecord ? "RecordEMVPayment completed"
+        // Register sales: RecordEMVPayment deliberately writes nothing (Jarvis2024 PaymentService.RecordEMVPayment returns
+        // early for a "POS" line whose POSTransaction exists) - the POSTransactionPayment row is only written when the
+        // register page then calls CompletePOSTransactionAfterEmv. So for them "After RecordEMVPayment" proves nothing.
+        var registerFinalize = a.Sale?.Entries.Where(e => e.Timestamp >= a.Start && e.Text.StartsWith("CompletePOSTransactionAfter", StringComparison.Ordinal)).ToList() ?? [];
+        var registerFinalized = registerFinalize.Any(e => e.Text.Contains(" SUCCESS", StringComparison.Ordinal));
+        var registerFinalizeFail = registerFinalize.FirstOrDefault(e => e.Text.Contains(" FAIL", StringComparison.Ordinal));
+        var unfinalizedRegisterSale = approved && a.Sale is not null && !registerFinalized;
+
+        var recording = unfinalizedRegisterSale ? "Approved, register never finalized (no POSTransactionPayment)"
+            : approved && a.Sale is not null ? "Register finalized (POSTransactionPayment written)"
+            : afterRecord ? "RecordEMVPayment completed"
             : beforeRecord is not null ? "RecordEMVPayment started, never finished"
             : a.Ended ? "Not recorded (treated as failed)"
             : "Not recorded (no outcome logged)";
@@ -796,7 +806,17 @@ public class EmvLogAnalysisService(IConfiguration configuration, IWebHostEnviron
         AddRegisterFindings(a, approved, findings);
 
         string conclusion;
-        if (approved && beforeRecord is not null && !afterRecord)
+        if (unfinalizedRegisterSale && afterRecord)
+        {
+            conclusion = $"The terminal APPROVED the sale (RegistrationNbr {a.RegistrationNbr ?? "?"}) and the register was told 'Approved', but the sale was never finalized. " +
+                "For a register sale, RecordEMVPayment writes nothing - the POSTransactionPayment row is only written when the register page calls CompletePOSTransactionAfterEmv after the approval, " +
+                (registerFinalizeFail is not null
+                    ? $"and that call failed: {Truncate(registerFinalizeFail.Text, 300)}"
+                    : "and posregister.log shows that call never reached the server (the register page was most likely refreshed, closed or navigated away while it waited on the terminal).") +
+                " The card was charged (MX has it) but the POS transaction was left pending with no payment. Use Check Pending Sale > Insert Payment to record it.";
+            findings.Add(new(EmvFindingSeverity.Problem, "Approved register sale never finalized - no CompletePOSTransactionAfterEmv SUCCESS, so no POSTransactionPayment row was written."));
+        }
+        else if (approved && beforeRecord is not null && !afterRecord)
         {
             conclusion = $"The terminal APPROVED the sale and Jarvis started recording it (RecordEMVPayment, RegistrationNbr {a.RegistrationNbr}), but the log never shows 'After RecordEMVPayment'. The payment insert failed or the app stopped in the middle of writing it - that is why MX has the charge and Jarvis has no payment.";
             findings.Add(new(EmvFindingSeverity.Problem, "RecordEMVPayment started but never finished."));

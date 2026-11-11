@@ -142,10 +142,8 @@ public class MxPaymentLookupService(JarvisDbContext db, HttpClient httpClient)
             if (!await reader.ReadAsync())
                 return (null, null);
 
-            var password = "sorganizationc" + organizationKey;
-
-            var accountKey = reader.IsDBNull(2) ? null : Rc4Decrypt(password, Encoding.UTF8.GetString((byte[])reader.GetValue(2)));
-            var secretKey = reader.IsDBNull(3) ? null : Rc4Decrypt(password, Encoding.UTF8.GetString((byte[])reader.GetValue(3)));
+            var accountKey = reader.IsDBNull(2) ? null : JarvisRc4.DecryptMerchantValue(organizationKey, (byte[])reader.GetValue(2));
+            var secretKey = reader.IsDBNull(3) ? null : JarvisRc4.DecryptMerchantValue(organizationKey, (byte[])reader.GetValue(3));
 
             return (accountKey, secretKey);
         }
@@ -154,45 +152,5 @@ public class MxPaymentLookupService(JarvisDbContext db, HttpClient httpClient)
             if (wasClosed)
                 await connection.CloseAsync();
         }
-    }
-
-    // Faithful port of DBAccessLayer/RC4Encrypt.vb - a symmetric RC4 stream cipher (same operation
-    // encrypts and decrypts). Uses Microsoft.VisualBasic.Strings.Asc/Chr rather than a plain (char)
-    // cast so byte values in the 128-255 range round-trip exactly as VB's Asc/Chr did, since the
-    // stored ciphertext was itself produced through VB's Asc/Chr semantics.
-    private static string Rc4Decrypt(string password, string cipherText)
-    {
-        var sbox = new int[256];
-        var key = new int[256];
-        var passwordLength = password.Length;
-
-        for (var a = 0; a < 256; a++)
-        {
-            key[a] = Microsoft.VisualBasic.Strings.Asc(password[a % passwordLength]);
-            sbox[a] = a;
-        }
-
-        var b = 0;
-        for (var a = 0; a < 256; a++)
-        {
-            b = (b + sbox[a] + key[a]) % 256;
-            (sbox[a], sbox[b]) = (sbox[b], sbox[a]);
-        }
-
-        var result = new StringBuilder(cipherText.Length);
-        var i = 0;
-        var j = 0;
-        foreach (var ch in cipherText)
-        {
-            i = (i + 1) % 256;
-            j = (j + sbox[i]) % 256;
-            (sbox[i], sbox[j]) = (sbox[j], sbox[i]);
-
-            var k = sbox[(sbox[i] + sbox[j]) % 256];
-            var plainByte = Microsoft.VisualBasic.Strings.Asc(ch) ^ k;
-            result.Append(Microsoft.VisualBasic.Strings.Chr(plainByte));
-        }
-
-        return result.ToString();
     }
 }
