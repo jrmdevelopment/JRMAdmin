@@ -1064,7 +1064,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.AccountDonationKey);
 
-            entity.ToTable("AccountDonation");
+            entity.ToTable("AccountDonation", tb =>
+                {
+                    tb.HasTrigger("AccountDonation_DeleteTrg");
+                    tb.HasTrigger("AccountDonation_InsertTrg");
+                    tb.HasTrigger("AccountDonation_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.AccountKey, "idxAccountKey");
 
@@ -1142,7 +1147,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.AccountDonationAwardKey);
 
-            entity.ToTable("AccountDonationAward");
+            entity.ToTable("AccountDonationAward", tb =>
+                {
+                    tb.HasTrigger("AccountDonationAward_DeleteTrg");
+                    tb.HasTrigger("AccountDonationAward_InsertTrg");
+                    tb.HasTrigger("AccountDonationAward_UpdateTrg");
+                });
 
             entity.Property(e => e.AwardedAmount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.AwardedBy)
@@ -3543,7 +3553,6 @@ public partial class JarvisDbContext : DbContext
             entity.Property(e => e.PaymentPostedBy)
                 .HasMaxLength(30)
                 .IsUnicode(false);
-            entity.Property(e => e.PaymentReleaseDate).HasColumnType("datetime");
             entity.Property(e => e.PaymentType)
                 .HasMaxLength(6)
                 .IsUnicode(false);
@@ -4643,7 +4652,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.DonationKey).IsClustered(false);
 
-            entity.ToTable("Donation");
+            entity.ToTable("Donation", tb =>
+                {
+                    tb.HasTrigger("Donation_DeleteTrg");
+                    tb.HasTrigger("Donation_InsertTrg");
+                    tb.HasTrigger("Donation_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.ContributorEmail, "idxContributorEmail");
 
@@ -4714,7 +4728,6 @@ public partial class JarvisDbContext : DbContext
             entity.Property(e => e.PaymentPostedBy)
                 .HasMaxLength(30)
                 .IsUnicode(false);
-            entity.Property(e => e.PaymentReleaseDate).HasColumnType("datetime");
             entity.Property(e => e.PaymentType)
                 .HasMaxLength(6)
                 .IsUnicode(false);
@@ -4744,7 +4757,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.DonationConfigureKey);
 
-            entity.ToTable("DonationConfigure");
+            entity.ToTable("DonationConfigure", tb =>
+                {
+                    tb.HasTrigger("DonationConfigure_DeleteTrg");
+                    tb.HasTrigger("DonationConfigure_InsertTrg");
+                    tb.HasTrigger("DonationConfigure_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.OrganizationKey, "idxOrganizationKey");
 
@@ -4776,7 +4794,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.DonationItemKey);
 
-            entity.ToTable("DonationItem");
+            entity.ToTable("DonationItem", tb =>
+                {
+                    tb.HasTrigger("DonationItem_DeleteTrg");
+                    tb.HasTrigger("DonationItem_InsertTrg");
+                    tb.HasTrigger("DonationItem_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.DonationConfigureKey, "idxDonationConfigureKey");
 
@@ -4808,7 +4831,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.DonationItemDropdownKey);
 
-            entity.ToTable("DonationItemDropdown");
+            entity.ToTable("DonationItemDropdown", tb =>
+                {
+                    tb.HasTrigger("DonationItemDropdown_DeleteTrg");
+                    tb.HasTrigger("DonationItemDropdown_InsertTrg");
+                    tb.HasTrigger("DonationItemDropdown_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.DonationItemKey, "idxDonationItemKey");
 
@@ -7854,7 +7882,6 @@ public partial class JarvisDbContext : DbContext
             entity.Property(e => e.PaymentPostedBy)
                 .HasMaxLength(30)
                 .IsUnicode(false);
-            entity.Property(e => e.PaymentReleaseDate).HasColumnType("datetime");
             entity.Property(e => e.PaymentToken)
                 .HasMaxLength(100)
                 .IsUnicode(false);
@@ -8011,7 +8038,6 @@ public partial class JarvisDbContext : DbContext
             entity.Property(e => e.PaymentPostedBy)
                 .HasMaxLength(30)
                 .IsUnicode(false);
-            entity.Property(e => e.PaymentReleaseDate).HasColumnType("datetime");
             entity.Property(e => e.PaymentToken)
                 .HasMaxLength(100)
                 .IsUnicode(false);
@@ -8278,7 +8304,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.PaymentVendorKey).IsClustered(false);
 
-            entity.ToTable("PaymentVendor");
+            entity.ToTable("PaymentVendor", tb =>
+                {
+                    tb.HasTrigger("PaymentVendor_DeleteTrg");
+                    tb.HasTrigger("PaymentVendor_InsertTrg");
+                    tb.HasTrigger("PaymentVendor_UpdateTrg");
+                });
 
             entity.HasIndex(e => new { e.RegistrationNbr, e.ConfirmationNbr }, "idxConfirmationNbrs");
 
@@ -9082,7 +9113,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.RegistrantToLeagueAdjustmentKey);
 
-            entity.ToTable("RegistrantToLeagueAdjustment");
+            entity.ToTable("RegistrantToLeagueAdjustment", tb =>
+                {
+                    tb.HasTrigger("RegistrantToLeagueAdjustment_DeleteTrg");
+                    tb.HasTrigger("RegistrantToLeagueAdjustment_InsertTrg");
+                    tb.HasTrigger("RegistrantToLeagueAdjustment_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.RegistrantToLeagueKey, "idxRegistrantToLeagueKey");
 
@@ -9467,7 +9503,6 @@ public partial class JarvisDbContext : DbContext
                 .IsUnicode(false)
                 .IsFixedLength();
             entity.Property(e => e.SiblingDiscount).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.UnreturnedEquipFee).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.WaitlistEmail)
                 .HasMaxLength(50)
                 .IsUnicode(false);
@@ -9951,7 +9986,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.SpecialEventKey);
 
-            entity.ToTable("SpecialEvent");
+            entity.ToTable("SpecialEvent", tb =>
+                {
+                    tb.HasTrigger("SpecialEvent_DeleteTrg");
+                    tb.HasTrigger("SpecialEvent_InsertTrg");
+                    tb.HasTrigger("SpecialEvent_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.EmailAddress, "idxEmailAddr");
 
@@ -10014,7 +10054,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.SpecialEventConfigureKey);
 
-            entity.ToTable("SpecialEventConfigure");
+            entity.ToTable("SpecialEventConfigure", tb =>
+                {
+                    tb.HasTrigger("SpecialEventConfigure_DeleteTrg");
+                    tb.HasTrigger("SpecialEventConfigure_InsertTrg");
+                    tb.HasTrigger("SpecialEventConfigure_UpdateTrg");
+                });
 
             entity.Property(e => e.EventDescription)
                 .HasMaxLength(500)
@@ -10042,7 +10087,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.SpecialEventItemKey);
 
-            entity.ToTable("SpecialEventItem");
+            entity.ToTable("SpecialEventItem", tb =>
+                {
+                    tb.HasTrigger("SpecialEventItem_DeleteTrg");
+                    tb.HasTrigger("SpecialEventItem_InsertTrg");
+                    tb.HasTrigger("SpecialEventItem_UpdateTrg");
+                });
 
             entity.Property(e => e.AdditionalQuestion)
                 .HasMaxLength(250)
@@ -10066,7 +10116,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.SpecialEventItemPurchaseKey);
 
-            entity.ToTable("SpecialEventItemPurchase");
+            entity.ToTable("SpecialEventItemPurchase", tb =>
+                {
+                    tb.HasTrigger("SpecialEventItemPurchase_DeleteTrg");
+                    tb.HasTrigger("SpecialEventItemPurchase_InsertTrg");
+                    tb.HasTrigger("SpecialEventItemPurchase_UpdateTrg");
+                });
 
             entity.HasIndex(e => e.SpecialEventKey, "idxSpecialEventKey");
 
@@ -10323,7 +10378,6 @@ public partial class JarvisDbContext : DbContext
                 .HasColumnType("decimal(18, 2)")
                 .HasColumnName("TotalNSF");
             entity.Property(e => e.TotalPaidAmt).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.UnreturnedEquipCharge).HasColumnType("decimal(18, 2)");
 
             entity.HasOne(d => d.CityKeyNavigation).WithMany(p => p.Teams)
                 .HasForeignKey(d => d.CityKey)
@@ -10340,7 +10394,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.TeamAdjustmentKey);
 
-            entity.ToTable("TeamAdjustment");
+            entity.ToTable("TeamAdjustment", tb =>
+                {
+                    tb.HasTrigger("TeamAdjustment_DeleteTrg");
+                    tb.HasTrigger("TeamAdjustment_InsertTrg");
+                    tb.HasTrigger("TeamAdjustment_UpdateTrg");
+                });
 
             entity.Property(e => e.AdjustmentAmount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.AdjustmentDate).HasColumnType("datetime");
@@ -10992,7 +11051,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.VendorKey);
 
-            entity.ToTable("Vendor");
+            entity.ToTable("Vendor", tb =>
+                {
+                    tb.HasTrigger("Vendor_DeleteTrg");
+                    tb.HasTrigger("Vendor_InsertTrg");
+                    tb.HasTrigger("Vendor_UpdateTrg");
+                });
 
             entity.Property(e => e.ReminderEmailSent).HasColumnType("datetime");
             entity.Property(e => e.VendorAddress)
@@ -11039,7 +11103,12 @@ public partial class JarvisDbContext : DbContext
         {
             entity.HasKey(e => e.VendorChargeItemKey);
 
-            entity.ToTable("VendorChargeItem");
+            entity.ToTable("VendorChargeItem", tb =>
+                {
+                    tb.HasTrigger("VendorChargeItem_DeleteTrg");
+                    tb.HasTrigger("VendorChargeItem_InsertTrg");
+                    tb.HasTrigger("VendorChargeItem_UpdateTrg");
+                });
 
             entity.Property(e => e.ChargeAmount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.ChargeItemDescription)

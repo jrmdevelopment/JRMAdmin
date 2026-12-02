@@ -49,8 +49,6 @@ public partial class PaymentGiftCertificate
 
     public long? MerchantBatchIdNum { get; set; }
 
-    public DateTime? PaymentReleaseDate { get; set; }
-
     public int? RefundedPaymentGiftCertificateKey { get; set; }
 
     public string? PaymentComments { get; set; }

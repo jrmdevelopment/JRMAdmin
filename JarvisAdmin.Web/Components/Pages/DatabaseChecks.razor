@@ -41,7 +41,7 @@
 </RadzenDataGrid>
 
 @code {
-    private static readonly string[] _functionalAreas = ["Shift", "Recurring Billing", "Sponsor", "Season Pass"];
+    private static readonly string[] _functionalAreas = ["Shift", "Recurring Billing", "Sponsor", "Season Pass", "Donation"];
 
     private string _selectedArea = "Shift";
     private List<DatabaseCheckRow> _results = [];
@@ -59,6 +59,7 @@
             "Recurring Billing" => await ChecksService.RunRecurringBillingChecksAsync(),
             "Sponsor" => await ChecksService.RunSponsorChecksAsync(),
             "Season Pass" => await ChecksService.RunSeasonPassChecksAsync(),
+            "Donation" => await ChecksService.RunDonationChecksAsync(),
             _ => []
         };
 

@@ -41,8 +41,6 @@ public partial class AuditPaymentSpecialEvent
 
     public int? GroupId { get; set; }
 
-    public DateTime? PaymentReleaseDate { get; set; }
-
     public string? AuditUser { get; set; }
 
     public string? AuditAction { get; set; }

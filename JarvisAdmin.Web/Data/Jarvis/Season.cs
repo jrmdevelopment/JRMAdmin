@@ -154,8 +154,6 @@ public partial class Season
 
     public bool PracticeReservationsOnly { get; set; }
 
-    public decimal? UnreturnedEquipFee { get; set; }
-
     public string? LastUpdatedBy { get; set; }
 
     public decimal? MembershipDollarDiscount { get; set; }

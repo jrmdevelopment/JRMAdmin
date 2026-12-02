@@ -111,14 +111,6 @@ public partial class RegistrantToLeague
 
     public DateTime? VolunteerInterestEmailReminder { get; set; }
 
-    public bool HelmetCheckOut { get; set; }
-
-    public bool HelmetCheckIn { get; set; }
-
-    public bool PadsCheckIn { get; set; }
-
-    public bool PadsCheckOut { get; set; }
-
     public int? RegisteredByAccountKey { get; set; }
 
     public string? LastUpdatedBy { get; set; }

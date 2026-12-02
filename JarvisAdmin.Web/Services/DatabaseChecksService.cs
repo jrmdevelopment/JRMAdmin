@@ -22,6 +22,13 @@ public class DatabaseChecksService(JarvisDbContext db)
     public async Task<List<DatabaseCheckRow>> RunSponsorChecksAsync() =>
         await db.Database.SqlQuery<DatabaseCheckRow>($"EXEC dbcheck_Sponsor").ToListAsync();
 
+    // All Donation-area checks live in dbcheck_Donation (Jarvis2024 database/create_dbcheck_donation.sql,
+    // 2026-11-29): scholarship balances vs awards and status, awards with no account credit,
+    // contribution vs payment, cross-organization rows, and donation setup gaps, in the standard
+    // dbcheck columns. Leaves out org 32 and inactive organizations itself.
+    public async Task<List<DatabaseCheckRow>> RunDonationChecksAsync() =>
+        await db.Database.SqlQuery<DatabaseCheckRow>($"EXEC dbcheck_Donation").ToListAsync();
+
     // Flags active recurring-billing memberships (RecurringPaymentAddedDate set, not yet cancelled) at
     // MXGateway organizations that are missing the RecurringPaymentToken and/or MXVaultedCustomerId
     // they need for MX Merchant to actually process the recurring charge.

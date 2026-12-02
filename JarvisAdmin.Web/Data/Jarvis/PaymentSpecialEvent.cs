@@ -43,8 +43,6 @@ public partial class PaymentSpecialEvent
 
     public int? GroupId { get; set; }
 
-    public DateTime? PaymentReleaseDate { get; set; }
-
     public string? PaymentId { get; set; }
 
     public string? PaymentToken { get; set; }

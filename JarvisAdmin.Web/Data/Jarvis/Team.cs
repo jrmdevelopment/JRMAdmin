@@ -57,11 +57,7 @@ public partial class Team
 
     public bool ClearedForPracticeReservations { get; set; }
 
-    public bool EquipmentReturned { get; set; }
-
     public DateTime? EquipReminderEmailSent { get; set; }
-
-    public decimal? UnreturnedEquipCharge { get; set; }
 
     public virtual City CityKeyNavigation { get; set; } = null!;
 

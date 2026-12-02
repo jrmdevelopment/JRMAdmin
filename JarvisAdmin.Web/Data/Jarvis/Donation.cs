@@ -65,7 +65,7 @@ public partial class Donation
 
     public string? OrganizationComments { get; set; }
 
-    public DateTime? PaymentReleaseDate { get; set; }
+    // PaymentReleaseDate removed 2026-11-29 (column dropped from Donation / Audit_Donation)
 
     public byte[]? CclastFour { get; set; }
 
